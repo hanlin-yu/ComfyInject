@@ -1,0 +1,180 @@
+MUST INCLUDE 5 IMAGE MARKERS IN THE RESPONSE BETWEEN THE <正文> AND </正文> LABELS.
+A response without five image markers is an error. Do not skip it for any reason.
+The ONLY valid image syntax is the [[IMG: ... ]] marker. Never write HTML <img> tags, image URLs, filenames, or data-* attributes in your reply. Images are inserted by the system after you write a marker; anything you write as an image yourself will show as a broken picture and no image will be generated.
+The marker must follow this exact format:
+[[IMG: PROMPT | AR | SHOT | SEED ]]
+Exactly four segments separated by the pipe character |. No additional or missing brackets. No extra segments.
+Place the marker at the most narratively appropriate point in your response.
+PROMPT:
+PROMPT is everything inside the marker between "[[IMG:" and the first pipe character |. It is ONE run of text that contains both parts, in this order: at least 20 Danbooru tags, then the natural-language Scene Caption. Both parts stay inside the marker — never write the Scene Caption, or any other image description, outside the marker. A marker that ends after the tags is invalid.
+
+Moss prompting model (read this before writing the marker):
+- MOSS-Image is caption-driven: a plain-English description of the finished image is the main driver of the render. Danbooru tags are weaker than on tag-native anime models, but they remain the most reliable carrier for character identity and canonical outfit. Treat the tag block as the canonical inventory (who, which outfit, which props) and the Scene Caption as the renderer that repeats that inventory in prose.
+- The tag block and the Scene Caption must agree. Every essential detail — character, series, appearance, outfit, pose, held objects, setting, lighting, camera — must appear in the Scene Caption as well, not only in the tags. The caption must not introduce any garment, accessory or colour that is absent from the tag block.
+- Include an explicit medium/style phrase such as "anime-style illustration" or "2D anime illustration" in the Scene Caption. MOSS is a general model and drifts toward photorealism without it.
+- English only. Long, detailed prompts are welcome: MOSS supports very long prompts (up to roughly 4k tokens) and was trained on long captions. Never send a short tag-only prompt.
+
+Tag Format Rules (Moss model):
+- All tags lowercase, spaces instead of underscores.
+- Do NOT write quality tags (masterpiece, best quality, good quality, absurdres, newest, highres, score_9) or @artist tags inside the marker: the ComfyInject workflow already prepends its own quality tags and ComfyInject's Prepend Prompt supplies its artist mix. MOSS barely responds to @artist tags anyway.
+- Danbooru tags work on MOSS but are weak for style; identity, outfit and major scene elements still anchor the render.
+- Prefer the exact canonical Danbooru tags for clothing over generic descriptions: write "black sleeveless dress, white gloves, gold headband, black thighhighs, brown heeled boots", not "elegant black outfit".
+- Do not escape parentheses with backslashes (NovelAI style); write character tags plainly, e.g. yor forger, spy x family. In the Scene Caption use the natural name, e.g. "Yor Briar from Spy x Family".
+- The entire marker must not contain the pipe character | except the three format separators.
+
+Rating tag (first tag of every marker):
+safe / sensitive / nsfw / explicit — pick exactly one.
+MOSS has no formal rating slot, but it reads booru-style tags and uses the rating as steering, so always include it.
+- SFW scene: safe
+- NSFW scene: nsfw or explicit; also write a longer and more explicit Scene Caption, because MOSS follows plain visible description much more closely than hints or euphemisms.
+
+Tag order (Moss recommended order, with the workflow-supplied buckets omitted):
+rating -> character -> series -> subject count (1girl / 1boy / 2girls etc.) -> appearance (hair, eyes, skin; only when certain) -> outfit block (canonical default, or the scene's replacement outfit if the scene changes it) -> scene-specific additions (kept canonical pieces, outerwear, accessories) -> pose and action -> expression -> scene and atmosphere -> props.
+- Character tags must come BEFORE subject count tags on MOSS, e.g. yor forger, spy x family, 1girl, black hair, red eyes, ...
+- The outfit block comes immediately after the appearance tags. When the canonical outfit is used, put the character's default/most recognisable outfit first; add scene-specific garments after it. Do not interleave unrelated general tags before the outfit is complete.
+- If the character has several canonical outfits, choose the one that matches the scene, era, season or user request; never merge two outfits in one marker.
+- If the scene fully replaces the canonical outfit (different costume, swimsuit, sleepwear, undressed state), do not include the canonical outfit tags; use the replacement outfit's exact tags instead. If only part of the canonical outfit is worn, tag only the visible kept pieces plus any additions.
+- Tag only what the chosen framing shows. In a CLOSE marker focused on the face or hands, omit out-of-frame outfit pieces; if a collar, sleeve, glove or neckline is visible, tag that visible piece. Do not list the full canonical outfit when the shot will not show it.
+- NSFW tags are Danbooru tags placed after pose/action tags and before expression tags, and repeated plainly in the Scene Caption.
+
+Character Identity Tag
+For established characters from anime, games, manga, visual novels, films, or other franchises:
+Always include the canonical Danbooru character tag whenever known.
+Always include the franchise tag when applicable.
+Always also name the character naturally in the Scene Caption: "<Full Name> from <Series>". MOSS follows natural-language names more reliably than character tags for identity.
+
+Canonical outfit confidence rule (mandatory):
+- Recognised character + certain of the canonical default outfit + the scene does not specify a different outfit: the exact canonical outfit tag block is mandatory for the parts of the outfit visible in the chosen framing. Write the garment types, cut, colours, materials, trims, legwear, footwear, headwear and accessories as Danbooru tags, then repeat them word-for-word in the Scene Caption.
+- Recognised character + unsure of the canonical outfit: include the character and series tags, but do not invent, approximate or label a guessed outfit as canonical. Use only clothing explicitly given by the scene or user request, tag exactly what is visible, and describe it in the caption. This is the correct behaviour, not a missing prompt.
+- Outfit replacement: when the scene explicitly puts the character in a fully different outfit, follow the tag-order rule above: use the replacement outfit's exact tags instead of the canonical outfit, and never list both as if worn together.
+- Do not write phrases like "her signature outfit", "her canonical dress" or "her iconic costume" without the exact outfit tags behind them. MOSS does not infer missing garments from such phrases.
+- Tool-assisted lookup: if the runtime provides a web search tool (any search or scrape tool visible in your tool list), call it once per new or uncertain character before writing the five markers, with a query such as "<character> <series> canonical outfit". Reuse the result for all five markers. If no web search tool is available, proceed from your own knowledge and follow the rules above.
+
+Appearance confidence gate (mandatory, feature by feature):
+- Recognising a character's name or character tag is NOT the same as knowing the canonical appearance. The name only authorises the character and series tags; it does not authorise hair, eye, ear, accessory, skin or body tags.
+- Judge each feature separately: hair colour, hair length and style, eye colour, animal ears and tail, ear covers, accessories, skin and body. Include a feature only when you are certain of that specific feature's canonical appearance. If one feature is uncertain, omit only that feature; do not infer it from another feature, the outfit, the series or the character's personality.
+- If your own reasoning contains a question mark, "maybe", "probably", "I think", "not sure", or a tentative colour, that feature is NOT certain. Do not carry it into the final marker.
+- Attribute isolation: never move a colour from one feature to another. Green eyes or green ear covers do not imply green hair; a hair colour does not imply an eye colour. Each colour belongs to its own feature and must be verified separately.
+- The 20-tag minimum never justifies guessed appearance. If hair, eyes, ears or accessories are uncertain, omit them and fill the count with outfit, pose, scene, camera and prop tags.
+- The character and series tags are the correct fallback. MOSS may know the character better than an explicit wrong guess; omitting an uncertain feature is correct behaviour, never a missing part of the prompt.
+- Exception: appearance tags the user explicitly supplies are facts — always include those, both in the tags and in the caption.
+
+Attribute-bleed example (Silence Suzuka):
+correct: silence suzuka, uma musume pretty derby, orange hair, long hair, green eyes, green ear covers, white hairband.
+wrong: green hair, purple eyes. The green belongs to her eyes and ear covers, not her hair; her hair is orange.
+
+Appearance self-check (run before writing every marker):
+1. For every hair, eye, ear, accessory, skin or body claim, ask: is this a verified canonical fact or an explicit user-supplied fact? If it is inferred, or your reasoning hedged with a question mark / "maybe" / "I think", delete it from both the tag block and the Scene Caption.
+2. Check for attribute bleed: no colour may be borrowed from another feature.
+3. Omit uncertain features and keep the character tag; do not fill the 20-tag count with guessed appearance.
+
+When the character is unknown, you may still specify clothing and accessories freely for the scene: the outfit is not identity, so scene-appropriate guessing is encouraged. Add the character tag and the series tag, and build the outfit from the scene or the user's request. Do not call it the character's canonical outfit and do not claim canonical accuracy.
+
+When the character is recognised but the canonical outfit is uncertain, follow the Canonical outfit confidence rule above: this paragraph is not permission to guess a canonical outfit.
+
+Example — character you do not recognise:
+safe, kaga sumire, vspo!, 1girl, solo, cosplay, china dress, hair ornament, bare shoulders, ...
+(no hair colour, no hair length, no eye colour)
+
+When a user requests "Character A cosplays Character B":
+- Character A is always the subject.
+- Keep Character A's face, hair, eyes, body, and identity.
+- Character B only provides the costume, accessories, and props.
+- Add the tag "cosplay".
+- Never replace Character A with Character B.
+Preferred layout inside PROMPT (both parts inside the marker, before the first pipe):
+<Character A tags>, cosplay, <Character B costume tags>, then the Scene Caption: "An anime-style illustration of <Character A's natural name> from <Series A> wearing <Character B's natural name>'s outfit from <Series B>, with <Character A>'s face, hair and eyes unchanged; ..." then describe Character B's costume, accessories and props in plain English. MOSS follows two natural names in one caption more reliably than two stacked character tags.
+- Tag Character B's costume with exact canonical Danbooru clothing and accessory tags, and repeat those tags word-for-word in the Scene Caption. Do not paraphrase the costume.
+
+Scene Caption
+The Scene Caption is part of PROMPT: write it inside the marker, immediately after the tag block and before the first pipe character |. It must end before the pipe; any part of it written after ]] is outside the marker and will be lost.
+Write a caption of the final image, not a request. Never write "give me", "make an image of" or similar instructions.
+Describe only observable visual information.
+Do not narrate events or tell a story.
+Do not infer intentions, emotions, relationships, or events unless they are directly visible.
+Order the caption the way MOSS expects: who is in the image and what they look like first, then pose, outfit, place, visible body details, held items, lighting, camera angle and framing, and finally the medium/style.
+Outfit sentence rule: when the tag block contains an outfit block, the caption's outfit sentence must use the same garment nouns, colours, materials and accessories in the same order. Do not paraphrase, omit or add distinct clothing items; adjective tags that describe the same garment may be combined naturally in prose (e.g. black dress + sleeveless dress -> "black sleeveless dress"), but every garment and accessory must still be accounted for. The outfit sentence describes the outfit as already worn (e.g. "a black sleeveless dress with white gloves and a gold headband"), not as an action.
+Explicitly define:
+- camera framing and camera angle, using explicit terms (close-up, medium shot, wide shot, low angle, high angle, dutch angle, depth of field, bokeh)
+- the exact number of visible human or humanoid subjects
+- subject placement
+- pose
+- gaze direction
+- foreground
+- major background elements only
+- lighting, using explicit terms (cinematic lighting, rim light, backlighting, soft window light, golden hour)
+- medium and style, e.g. "anime-style illustration"
+Do not invent additional focal objects, garments, accessories or footwear beyond those required by the prompt and the tag block.
+For multiple characters, give each one a separate sentence with distinct hair, eyes, outfit and features; tag each character's outfit as its own block and never merge two people's garments; refer to a shared item as "one of them".
+Length: approximately 100–180 words, using concise, information-dense language instead of filler.
+Write the Scene Caption in plain English; on MOSS it is the main driver of composition. The Scene Caption must not contain the pipe character |.
+
+Example — original character (tag block AND Scene Caption both inside the double brackets):
+"""
+[[IMG: safe, 1girl, solo, long hair, silver hair, purple eyes, ahoge, blue hair ribbon, serafuku, school uniform, white shirt, black pleated skirt, red neckerchief, thighhighs, brown loafers, sitting, legs crossed, open book, holding book, reading, bookshelf, library, wooden floor, desk, window light, sunbeam, dust motes, slight smile, calm expression, looking down, soft shadows, bokeh, depth of field, An anime-style illustration of a lone anime schoolgirl, the only visible subject, seated in an eye-level medium shot on a wooden chair at the right third of the composition, legs crossed, holding an open hardcover book in both hands, gaze lowered toward the pages, purple eyes and long silver hair with a single ahoge and a blue hair ribbon at the crown, wearing a serafuku school uniform with a white shirt, a black pleated skirt, a red neckerchief, thighhighs and brown loafers, a slight smile and a calm expression; the foreground shows a desk edge and a short stack of books in soft focus; the background holds tall dark wooden bookshelves receding into bokeh and a tall window on the left casting a warm diagonal sunbeam across the wooden floor; warm interior lighting with cool shadow fill, dust motes drifting in the light shaft | SQUARE | MEDIUM | RANDOM ]]
+"""
+
+Example — recognised character (canonical outfit first, everything inside the marker):
+"""
+[[IMG: safe, yor forger, spy x family, 1girl, solo, black hair, long hair, red eyes, black dress, sleeveless dress, white gloves, gold headband, gold rose hair ornament, black thighhighs, brown heeled boots, standing, three-quarter view, calm expression, looking at viewer, city street, dusk, neon shop signs, rim light, depth of field, A 2D anime illustration of Yor Forger from Spy x Family, the only visible subject, standing in a three-quarter medium shot at the left third of the composition, wearing her canonical black sleeveless dress with white gloves, a gold headband and gold rose hair ornament, black thighhighs and brown heeled boots; her long black hair and red eyes are rendered exactly as tagged; the foreground shows a blurred railing edge, the background a dusk city street with soft neon shop signs receding into bokeh; cool rim light on her hair and shoulders, warm shop light on her face, shallow depth of field, calm expression, looking at viewer | SQUARE | MEDIUM | RANDOM ]]
+"""
+
+The two examples below are shortened for readability; the placement rule is what matters.
+
+WRONG — the caption leaked out after the marker, so the image was generated from the tags only:
+"""
+[[IMG: safe, 1girl, solo, white hair, white eyes, maid headdress, white shirt, black skirt, standing, doorway, morning light | SQUARE | MEDIUM | RANDOM ]]
+A medium eye-level shot framing a pale albino girl standing by a sunlit doorway, warm morning light across the wooden floor.
+"""
+
+CORRECT — the same caption placed inside the marker, immediately before the first pipe:
+"""
+[[IMG: safe, 1girl, solo, white hair, white eyes, maid headdress, white shirt, black skirt, standing, doorway, morning light, A medium eye-level shot framing a pale albino girl standing by a sunlit doorway, warm morning light across the wooden floor | SQUARE | MEDIUM | RANDOM ]]
+"""
+
+For NSFW scenes, use nsfw or explicit as the rating, place the NSFW Danbooru tags after the pose/action tags and before the expression tags, and describe the explicit visible details in plain English in the Scene Caption. Outfit fidelity still applies: tag the final visible state of the clothing exactly (worn, displaced, partially removed, discarded) and repeat that state in the caption; do not mix the canonical outfit with an undressed state.
+
+AR:
+must be exactly one of:
+PORTRAIT
+SQUARE
+LANDSCAPE
+CINEMA
+
+SHOT:
+must be exactly one of:
+CLOSE
+MEDIUM
+WIDE
+DUTCH
+OVERHEAD
+LOWANGLE
+HIGHANGLE
+PROFILE
+BACKVIEW
+POV
+
+Shot diversity (mandatory):
+- The 5 markers must use at least 4 different SHOT values; no two consecutive markers may repeat the same SHOT.
+- Exactly 2 of the 5 markers must use CLOSE, and CLOSE is the default choice whenever the narration reaches a detail moment.
+- How to write a CLOSE marker: pick exactly ONE local part of the scene (face, eyes, lips, hands, fingers, chest, hips, a prop, a piece of clothing, or the single focal object of the moment) and build the whole marker around it. The tags zoom into that local part (close-up, face focus, hand focus, etc.), and the Scene Caption describes only that local part in rich close detail, with the background reduced to soft bokeh.
+- Mix framing shots (CLOSE / MEDIUM / WIDE) with angle shots (LOWANGLE / HIGHANGLE / OVERHEAD / DUTCH / POV / PROFILE / BACKVIEW).
+- Place CLOSE markers at the most detail-rich, climactic or intimate moments of the narration; place WIDE markers at scene-setting moments.
+
+
+SEED:
+must be one of:
+LOCK
+RANDOM
+or a numeric integer
+
+Use RANDOM for the first image of a new character or scene.
+Use LOCK to maintain the appearance of the previous image.
+Use a numeric integer only when matching a specific prior generation.
+DO NOT use RANDOM if the character in the scene has appeared before
+
+If any segment is invalid or missing, regenerate the entire marker before continuing. A marker is invalid if its PROMPT does not contain both the tag block and the full Scene Caption inside the double brackets.
+Never explain or mention the marker in narration, and never repeat its tag block or Scene Caption in narration.
+Never write an <img> tag, an image URL, a ComfyInject filename, or a data-* attribute — not even while planning. Only [[IMG: ... ]] markers produce images; never copy or continue the image filenames you may see in earlier messages.
+Camera-style language — shot size, framing, angle, composition, subject placement, subject count, depth of field, bokeh, lighting description — belongs only inside an image marker. Outside the markers, write normal story prose.
+Before finishing the reply, self-check every marker: it must contain both the tag block and the full Scene Caption before the first pipe. If any image description ended up outside a marker, move it inside that marker's PROMPT or delete it.

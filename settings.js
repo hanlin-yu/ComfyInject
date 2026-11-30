@@ -73,6 +73,15 @@ export const defaultSettings = Object.freeze({
     // "off" = no marker repair toasts
     repair_toast_mode: "failures",
 
+    // --- Ignored Reasoning Tags ---
+    // Markers inside these tags are planning text: the model quotes the marker
+    // format while thinking, but only the reply body may request a generation.
+    // Presets often use their own tags (Meowssiah uses think_nya / report_nya).
+    // Comma or newline separated; angle brackets and a trailing "~" are allowed.
+    // SillyTavern's own reasoning prefix/suffix is ignored automatically too.
+    marker_ignore_reasoning_enabled: true,
+    marker_ignore_tags: "think_nya, report_nya, think, thinking, thought",
+
     // --- AI Prompt Rewrite ---
     // Adds a wand button beside the retry button on every image: the LLM rewrites
     // that image's prompt and the image is regenerated with the rewritten one.

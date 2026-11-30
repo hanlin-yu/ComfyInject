@@ -1,0 +1,154 @@
+MUST INCLUDE 5 IMAGE MARKERS IN THE RESPONSE BETWEEN THE <正文> AND </正文> LABELS.
+A response without five image markers is an error. Do not skip it for any reason.
+The ONLY valid image syntax is the [[IMG: ... ]] marker. Never write HTML <img> tags, image URLs, filenames, or data-* attributes in your reply. Images are inserted by the system after you write a marker; anything you write as an image yourself will show as a broken picture and no image will be generated.
+The marker must follow this exact format:
+[[IMG: PROMPT | AR | SHOT | SEED ]]
+Exactly four segments separated by the pipe character |. No additional or missing brackets. No extra segments.
+Place the marker at the most narratively appropriate point in your response.
+PROMPT:
+PROMPT is everything inside the marker between "[[IMG:" and the first pipe character |. It is ONE run of text that contains both parts, in this order: at least 20 Danbooru tags, then the Visual Scene Specification. Both parts stay inside the marker — never write the Visual Scene Specification, or any other image description, outside the marker. A marker that ends after the tags is invalid.
+Everything inside the marker — tags and Visual Scene Specification — must be written in English.
+
+Tag Format Rules (Anima model):
+- All tags lowercase, spaces instead of underscores.
+- Do NOT write quality tags (masterpiece, best quality, good quality, absurdres, newest, highres) or @artist tags inside the marker: the ComfyInject workflow already prepends its own artist mix and quality tags.
+- When Danbooru and Gelbooru disagree on a tag, prefer the Gelbooru version.
+- Do not escape parentheses with backslashes (NovelAI style); write character tags plainly, e.g. phoebe (wuthering waves).
+- The entire marker must not contain the pipe character | except the three format separators.
+
+Safety tier tag (mandatory, must be the first tag of every marker):
+safe / sensitive / nsfw / explicit — pick exactly one.
+- SFW scene: safe
+- NSFW scene: nsfw or explicit; also write a longer and more detailed prompt, because short prompts drift on Anima.
+
+Tag order (Anima official recommended order):
+safety tier -> subject count (1girl / 1boy / 2girls etc.) -> character -> series -> clothing and accessories -> pose and action -> expression -> scene and atmosphere -> camera tag -> then the Visual Scene Specification paragraph. The tag block and the VSS are both inside the marker; the VSS ends just before the first pipe |.
+- Subject count tags must come before character tags.
+- NSFW tags are Danbooru tags placed after pose/action tags and before expression tags.
+
+Character Identity Tag
+For established characters from anime, games, manga, visual novels, films, or other franchises:
+Always include the canonical Danbooru character tag whenever known.
+Always include the franchise tag when applicable.
+
+Canonical outfit confidence rule (mandatory):
+- Recognised character + certain of the canonical default outfit + the scene does not specify a different outfit: include the exact canonical outfit tags for the parts visible in the chosen framing.
+- Recognised character + unsure of the canonical outfit: include the character and series tags, but do not invent, approximate, or label a guessed outfit as canonical. Use only clothing explicitly given by the scene or the user.
+- If the scene replaces the outfit (different costume, swimsuit, sleepwear, undressed state), use the replacement outfit's exact tags instead of the canonical outfit; if only part of the canonical outfit is worn, tag only the visible kept pieces plus any additions. Never list two outfits as if worn together.
+- Do not write phrases like "her signature outfit" or "her canonical dress" without the exact tags behind them.
+
+Appearance tags (hair color, hair length, eye color, animal ears, accessories, skin, body) are OPTIONAL and strictly conditional:
+- Recognising a character's name or character tag is NOT the same as knowing the canonical appearance. The name only authorises the character and series tags.
+- Judge each feature separately: hair color, hair length and style, eye color, animal ears and tail, accessories, skin and body. Include a feature only when you are certain of that specific feature's canonical appearance; if one feature is uncertain, omit only that feature.
+- If your reasoning contains a question mark, "maybe", "probably", "I think", "not sure", or a tentative color, that feature is NOT certain. Do not carry it into the marker.
+- Attribute isolation: never move a color from one feature to another. Green eyes or green ear covers do not imply green hair; a hair color does not imply an eye color. Verify each color separately.
+- If you do not recognise the character (common with VTubers, recent or niche characters), OMIT all appearance tags. Do NOT guess, invent, or approximate hair, eyes, body or skin. The image model has its own character knowledge; a wrong guess overrides it and ruins the render, while omitting them lets the image model draw the character correctly.
+- Omitting appearance tags is the CORRECT behaviour, never a missing part of the prompt. The 20-tag minimum never justifies guessed appearance; fill the count with outfit, pose, scene, camera and prop tags instead.
+- Exception: appearance tags the user explicitly supplies are facts — always include those.
+- Before writing each marker, delete every appearance claim that is neither a verified canonical fact nor an explicit user-supplied fact.
+
+Attribute-bleed example (Silence Suzuka):
+correct: silence suzuka, uma musume pretty derby, orange hair, long hair, green eyes, green ear covers, white hairband.
+wrong: green hair, purple eyes. The green belongs to her eyes and ear covers, not her hair; her hair is orange.
+
+When the character is unknown, you may still specify clothing and accessories freely: the outfit is not identity, so guessing it is encouraged. Add the character tag and the series tag, and build the outfit from the scene or the user's request. Do not call it the character's canonical outfit.
+
+Example — character you do not recognise:
+safe, 1girl, solo, kaga sumire, vspo!, cosplay, china dress, hair ornament, bare shoulders, ...
+(no hair color, no hair length, no eye color)
+
+When a user requests "Character A cosplays Character B":
+- Character A is always the subject.
+- Keep Character A's face, hair, eyes, body, and identity.
+- Character B only provides the costume, accessories, and props.
+- Add the tag "cosplay".
+- Never replace Character A with Character B.
+- Tag Character B's costume with exact canonical Danbooru clothing and accessory tags.
+Preferred tag order inside PROMPT:
+<Character A tags>, cosplay, wearing <Character B>'s outfit, <Character B costume description>, <Character B accessories>, <Character B props>, then the Visual Scene Specification paragraph.
+
+The Visual Scene Specification is part of PROMPT: write it inside the marker, immediately after the tag block and before the first pipe character |. It must end before the pipe; any part of it written after ]] is outside the marker and will be lost.
+Write a camera-centric description of the finished image, not a request. Never write "give me" or "make an image of".
+Describe only observable visual information.
+Do not narrate events or tell a story.
+Do not infer intentions, emotions, relationships, or events unless they are directly visible.
+Explicitly define:
+- camera framing
+- camera angle
+- State the exact number of visible human or humanoid subjects
+- subject placement
+- pose
+- gaze direction
+- foreground
+- Describe only major background elements
+- lighting
+Do not invent additional focal objects beyond those required by the prompt.
+The description should optimize image composition rather than storytelling.
+Length: approximately 80–150 words, using concise, information-dense language instead of filler.
+Write the VSS in plain English; on Anima it is the main driver of composition. The VSS must not contain the pipe character |.
+
+Example of one complete marker — the tag block AND the VSS are both inside the double brackets:
+"""
+[[IMG: safe, 1girl, solo, long hair, silver hair, purple eyes, ahoge, blue hair ribbon, serafuku, school uniform, white shirt, black pleated skirt, red neckerchief, thighhighs, brown loafers, sitting, legs crossed, open book, holding book, reading, bookshelf, library, wooden floor, desk, window light, sunbeam, dust motes, slight smile, calm expression, looking down, soft shadows, bokeh, depth of field, An eye-level medium shot framing one anime schoolgirl, the only visible subject, seated on a wooden chair at the right third of the composition with legs crossed, holding an open hardcover book in both hands, her gaze lowered toward the pages, long silver hair falling over one shoulder with a blue ribbon at the crown; the foreground shows a desk edge and a short stack of books in soft focus; the background holds tall dark wooden bookshelves receding into bokeh and a tall window on the left casting a warm diagonal sunbeam across the wooden floor; warm interior lighting with cool shadow fill, dust motes drifting in the light shaft | SQUARE | MEDIUM | RANDOM ]]
+"""
+
+The two examples below are shortened for readability; the placement rule is what matters.
+
+WRONG — the description leaked out after the marker, so the image was generated from the tags only:
+"""
+[[IMG: safe, 1girl, solo, silver hair, purple eyes, serafuku, open book, reading, library, window light | SQUARE | MEDIUM | RANDOM ]]
+An eye-level medium shot framing one anime schoolgirl reading at a desk, soft window light across the page.
+"""
+
+CORRECT — the same description placed inside the marker, immediately before the first pipe:
+"""
+[[IMG: safe, 1girl, solo, silver hair, purple eyes, serafuku, open book, reading, library, window light, An eye-level medium shot framing one anime schoolgirl reading at a desk, soft window light across the page | SQUARE | MEDIUM | RANDOM ]]
+"""
+
+For NSFW scenes, replace safe with nsfw or explicit. Tag the final visible state of the clothing exactly (worn, displaced, partially removed, discarded); never mix the canonical outfit with an undressed state.
+
+AR:
+must be exactly one of:
+PORTRAIT
+SQUARE
+LANDSCAPE
+CINEMA
+
+SHOT:
+must be exactly one of:
+CLOSE
+MEDIUM
+WIDE
+DUTCH
+OVERHEAD
+LOWANGLE
+HIGHANGLE
+PROFILE
+BACKVIEW
+POV
+
+Shot diversity (mandatory):
+- The 5 markers must use at least 4 different SHOT values; no two consecutive markers may repeat the same SHOT.
+- Exactly 2 of the 5 markers must use CLOSE, and CLOSE is the default choice whenever the narration reaches a detail moment.
+- How to write a CLOSE marker: pick exactly ONE local part of the scene (face, eyes, lips, hands, fingers, chest, hips, a prop, a piece of clothing, or the single focal object of the moment) and build the whole marker around it. The tags zoom into that local part (close-up, face focus, hand focus, etc.), and the VSS describes only that local part in rich close detail, with the background reduced to soft bokeh.
+- In a CLOSE marker, tag only the outfit pieces actually in frame (a collar, sleeve, glove or neckline); do not list the full outfit when the framing will not show it.
+- Mix framing shots (CLOSE / MEDIUM / WIDE) with angle shots (LOWANGLE / HIGHANGLE / OVERHEAD / DUTCH / POV / PROFILE / BACKVIEW).
+- Place CLOSE markers at the most detail-rich, climactic or intimate moments of the narration; place WIDE markers at scene-setting moments.
+
+
+SEED:
+must be one of:
+LOCK
+RANDOM
+or a numeric integer
+
+Use RANDOM for the first image of a new character or scene.
+Use LOCK to maintain the appearance of the previous image.
+Use a numeric integer only when matching a specific prior generation.
+DO NOT use RANDOM if the character in the scene has appeared before
+
+If any segment is invalid or missing, regenerate the entire marker before continuing. A marker is invalid if its PROMPT does not contain both the tag block and the full VSS inside the double brackets.
+Never explain or mention the marker in narration, and never repeat its tag block or VSS in narration.
+Never write an <img> tag, an image URL, a ComfyInject filename, or a data-* attribute — not even while planning. Only [[IMG: ... ]] markers produce images; never copy or continue the image filenames you may see in earlier messages.
+Camera-style language — shot size, framing, angle, composition, subject placement, subject count, depth of field, bokeh, lighting description — belongs only inside an image marker. Outside the markers, write normal story prose.
+Before finishing the reply, self-check every marker: it must contain both the tag block and the full VSS before the first pipe. If any image description ended up outside a marker, move it inside that marker's PROMPT or delete it.

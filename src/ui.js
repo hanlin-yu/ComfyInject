@@ -417,6 +417,10 @@ function populateUI() {
     // Marker repair notifications
     $("#comfyinject_repair_toast_mode").val(settings.repair_toast_mode || "failures");
 
+    // Ignored reasoning tags
+    $("#comfyinject_marker_ignore_reasoning_enabled").prop("checked", settings.marker_ignore_reasoning_enabled !== false);
+    $("#comfyinject_marker_ignore_tags").val(settings.marker_ignore_tags ?? "");
+
     // AI prompt rewrite
     $("#comfyinject_rewrite_auto_read_preset").prop("checked", settings.rewrite_auto_read_preset !== false);
     $("#comfyinject_rewrite_rules_override").val(settings.rewrite_rules_override ?? "");
@@ -770,6 +774,17 @@ function wireEvents() {
     // Marker repair notifications
     $("#comfyinject_repair_toast_mode").on("change", function () {
         getSettings().repair_toast_mode = $(this).val();
+        saveSettings();
+    });
+
+    // Ignored reasoning tags
+    $("#comfyinject_marker_ignore_reasoning_enabled").on("change", function () {
+        getSettings().marker_ignore_reasoning_enabled = $(this).prop("checked");
+        saveSettings();
+    });
+
+    $("#comfyinject_marker_ignore_tags").on("input", function () {
+        getSettings().marker_ignore_tags = $(this).val();
         saveSettings();
     });
 

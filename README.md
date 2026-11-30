@@ -174,6 +174,17 @@ All settings are available in the Extensions panel in SillyTavern under **ComfyI
 
 ComfyInject still repairs many malformed markers automatically even when toast notifications are disabled. Full repair details remain visible in the Image Gallery.
 
+### Reasoning Tag Filtering
+
+Some presets emit their chain of thought inline (for example Meowssiah's `<think_nya>`). Models often quote the marker format while planning inside that block ("I'll insert `[[IMG: ... ]]` here"), and those quotes are plans, not requests. Markers inside the tags listed here are left alone: no image is generated and no ComfyUI time is spent.
+
+| Setting | Description |
+|---|---|
+| `Ignore markers inside reasoning blocks` | Turns the filter on or off. Default: on. |
+| `Reasoning tags` | Comma-separated tag names. Angle brackets and the trailing `~` variant are accepted (`<think_nya>`, `<think_nya~>`, `</think_nya>`). Default: `think_nya, report_nya, think, thinking, thought`. |
+
+SillyTavern's own reasoning prefix/suffix (Settings → Reasoning) is always included, so API reasoning blocks are covered without extra configuration. The filter also runs while streaming: a marker quoted inside the chain of thought never starts a ComfyUI job, even before the reply body arrives.
+
 > **Note for SDXL users:** Default resolutions are SD1.5 sized (512px). Bump them up — e.g. PORTRAIT to 832x1216.
 
 To reset all advanced settings back to defaults while keeping your host, checkpoint, and workflow, press the **Reset Advanced to Defaults** button at the bottom of the Advanced Settings panel.
@@ -198,6 +209,7 @@ ComfyInject uses a lenient parser:
 - Duplicate AR, SHOT, or SEED fields keep the first value and ignore later duplicates.
 - Large standalone numbers left inside prompt text are preserved and flagged in repair metadata as a possible seed-in-prompt warning.
 - The main parser hard-fails are markers that resolve to an empty prompt or an empty marker body.
+- If the model imitates the rendered image HTML and writes an `<img>` tag instead of a marker, tags whose seed is not numeric (`RANDOM` / `LOCK` / missing) are repaired back into markers and generated; a real generated tag always carries a numeric seed.
 
 ### Segments
 
@@ -268,6 +280,8 @@ The marker must follow this exact format:
 [[IMG: PROMPT | AR | SHOT | SEED ]]
 
 Exactly four segments separated by the pipe character |. No additional brackets. No extra segments. Place the marker at the most narratively appropriate point in your response.
+
+The ONLY valid image syntax is the [[IMG: ... ]] marker. Never write HTML <img> tags, image URLs, filenames, or data-* attributes in your reply. Images are inserted by the system after you write a marker; anything you write as an image yourself will show as a broken picture and no image will be generated.
 
 PROMPT:
 A comma-delimited list of Danbooru tags describing only what a camera would see.
@@ -478,6 +492,7 @@ A few things to check:
 - For successful repaired markers, check the Image Gallery for repair details
 - For failed markers, check the browser console for parse or generation failure details, including the original failed marker when available
 - Make sure your LLM is outputting the marker in the correct format — see the [Marker Format](#marker-format) section
+- If your preset wraps its planning in custom tags, check that markers are inside the reply body and not inside those tags — add any preset-specific tag to **Reasoning tags** (see [Reasoning Tag Filtering](#reasoning-tag-filtering))
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

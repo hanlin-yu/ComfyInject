@@ -279,6 +279,19 @@
 
                 <hr class="sysHR" />
 
+                <!-- Ignored Reasoning Tags -->
+                <div class="flex-container flexGap5 alignItemsCenter" style="margin: 8px 0;">
+                    <label class="checkbox_label" for="comfyinject_marker_ignore_reasoning_enabled" title="Markers inside reasoning / chain-of-thought tags are plans, not generation requests.">
+                        <input id="comfyinject_marker_ignore_reasoning_enabled" type="checkbox" />
+                        <span>Ignore markers inside reasoning blocks</span>
+                    </label>
+                </div>
+                <label for="comfyinject_marker_ignore_tags">Reasoning tags</label>
+                <input id="comfyinject_marker_ignore_tags" type="text" class="text_pole" placeholder="think_nya, report_nya, think, thinking, thought" />
+                <small>Comma-separated tags (angle brackets optional). Markers inside these blocks are never generated. SillyTavern's own reasoning prefix/suffix is always included.</small>
+
+                <hr class="sysHR" />
+
                 <!-- AI Prompt Rewrite -->
                 <div class="flex-container flexGap5">
                     <div id="comfyinject_rewrite_toggle" class="menu_button menu_button_icon">

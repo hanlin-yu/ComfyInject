@@ -1,7 +1,17 @@
-import { hasImageMarker, parseImageMarkers, generateParsedMarker } from "./parse.js";
+import { findImageMarkers, hasImageMarker, parseImageMarkers, generateParsedMarker } from "./parse.js";
 import { generateImage } from "./comfy.js";
 import { saveLastSeed, getImageData } from "./state.js";
 import { rewritePromptWithLlm } from "./rewrite.js";
+import { decodeHtmlEntities } from "./rewriteRules.js";
+import {
+    buildIgnoredPairs,
+    buildRawMarkerMultiset,
+    computeIgnoredRanges,
+    consumeRawMarker,
+    isOffsetIgnored,
+    parseIgnoredTagList,
+} from "./markerIgnore.js";
+import { hasForgedImageTag, repairForgedImageTags } from "./forgedTags.js";
 import { MODULE_NAME } from "../settings.js";
 
 /**
@@ -27,6 +37,39 @@ function findIndexBySendDate(sendDate) {
         if (context.chat[i].send_date === sendDate) return i;
     }
     return -1;
+}
+
+/**
+ * Builds the tag pairs whose contents must never be parsed as image markers:
+ * the user's configured reasoning tags plus SillyTavern's own reasoning
+ * prefix/suffix (auto_parse models put their chain of thought there).
+ * @returns {Array<object>}
+ */
+function getIgnoredMarkerPairs() {
+    const context = SillyTavern.getContext();
+    const settings = context.extensionSettings[MODULE_NAME] || {};
+    if (settings.marker_ignore_reasoning_enabled === false) return [];
+
+    const extraPairs = [];
+    const reasoning = context.powerUserSettings?.reasoning;
+    if (reasoning?.prefix && reasoning?.suffix) {
+        extraPairs.push({ start: reasoning.prefix, end: reasoning.suffix });
+    }
+
+    return buildIgnoredPairs({
+        tags: parseIgnoredTagList(settings.marker_ignore_tags),
+        extraPairs,
+    });
+}
+
+/**
+ * Returns the ignored reasoning ranges in a piece of message or stream text.
+ * @param {string} text
+ * @returns {Array<{ start: number, end: number }>}
+ */
+function getIgnoredMarkerRanges(text) {
+    const pairs = getIgnoredMarkerPairs();
+    return pairs.length > 0 ? computeIgnoredRanges(text, pairs) : [];
 }
 
 /**
@@ -150,10 +193,6 @@ function formatMarkerPosition(markerNumber, totalMarkers) {
     return totalMarkers > 1 ? ` ${markerNumber}/${totalMarkers}` : "";
 }
 
-// A marker as it ends up in the rendered message.  [[IMG: ... ]] is not a
-// markdown construct, so ST leaves it sitting in a text node untouched.
-const MARKER_TEXT_REGEX = /\[\[IMG:\s*.+?\s*\]\]/gs;
-
 // ST's sanitizer prefixes custom classes with "custom-" (see addDOMPurifyHooks
 // in chats.js), so a marker rendered from message.mes carries the prefixed name
 // while one we inserted ourselves keeps the raw one.  Both have to be matched.
@@ -220,9 +259,11 @@ function createErrorElement(text) {
  * panel would be replaced by the raw code block with nothing left to rebuild it.
  * @param {HTMLElement} mesText - The message's .mes_text element
  * @param {() => Node} createNode - Called once per marker, in document order
+ * @param {((matchText: string) => boolean) | null} [shouldReplace] - Optional
+ *   filter; markers it rejects (reasoning blocks, panels) are left as text
  * @returns {number} How many markers were replaced
  */
-function replaceMarkerText(mesText, createNode) {
+function replaceMarkerText(mesText, createNode, shouldReplace = null) {
     const walker = document.createTreeWalker(mesText, NodeFilter.SHOW_TEXT);
     const textNodes = [];
     while (walker.nextNode()) textNodes.push(walker.currentNode);
@@ -233,7 +274,8 @@ function replaceMarkerText(mesText, createNode) {
         const text = node.nodeValue;
         if (!text?.includes("[[IMG:")) continue;
 
-        const matches = [...text.matchAll(MARKER_TEXT_REGEX)];
+        const matches = findImageMarkers(text)
+            .filter((match) => !shouldReplace || shouldReplace(match.raw));
         if (matches.length === 0) continue;
 
         // Build the elements in document order, then splice them in from the
@@ -242,7 +284,7 @@ function replaceMarkerText(mesText, createNode) {
 
         for (let i = matches.length - 1; i >= 0; i--) {
             const match = matches[i];
-            node.splitText(match.index + match[0].length);
+            node.splitText(match.index + match.raw.length);
             const target = node.splitText(match.index);
             target.replaceWith(elements[i]);
         }
@@ -280,15 +322,25 @@ function getNextMarkerIndex(mesText) {
  * created with.  Only markers still sitting in the message as literal text need
  * an element built for them, and they follow the markers already resolved, in
  * the same order parseImageMarkers() reports them.
+ *
+ * Ignored reasoning blocks can also still be on screen, so only marker texts
+ * the parser accepted may claim a placeholder index.
  * @param {number} messageIndex
  * @param {number} markerCount
+ * @param {string[] | null} [acceptedMarkerTexts] - Raw markers parseImageMarkers() returned
  */
-function prepareMarkerSlots(messageIndex, markerCount) {
+function prepareMarkerSlots(messageIndex, markerCount, acceptedMarkerTexts = null) {
     const mesText = getMesText(messageIndex);
     if (!mesText) return;
 
     let nextIndex = getNextMarkerIndex(mesText);
-    replaceMarkerText(mesText, () => createPendingElement(nextIndex++, markerCount));
+    const multiset = acceptedMarkerTexts ? buildRawMarkerMultiset(acceptedMarkerTexts) : null;
+
+    replaceMarkerText(
+        mesText,
+        () => createPendingElement(nextIndex++, markerCount),
+        multiset ? (matchText) => consumeRawMarker(multiset, matchText) : null,
+    );
 }
 
 /**
@@ -347,6 +399,7 @@ function resetLiveStream() {
     activeStream = {
         text: "",
         jobs: new Map(),
+        acceptedMarkerTexts: [],
         scanner: setInterval(startLiveMarkerGenerations, LIVE_STREAM_SCAN_INTERVAL_MS),
     };
 }
@@ -446,7 +499,14 @@ function startLiveMarkerGenerations() {
     if (!activeStream?.text) return;
 
     const messageIndex = getLiveMessageIndex();
-    const parsedMarkers = parseImageMarkers(activeStream.text, messageIndex);
+    const ignoredRanges = getIgnoredMarkerRanges(activeStream.text);
+    const parsedMarkers = parseImageMarkers(activeStream.text, messageIndex, { ignoredRanges });
+
+    // Remember which markers were accepted so renderLiveStream() can leave
+    // markers inside ignored reasoning blocks untouched in the rendered HTML.
+    activeStream.acceptedMarkerTexts = parsedMarkers
+        .map((parsed) => parsed.rawMarker)
+        .filter(Boolean);
 
     parsedMarkers.forEach((parsed, markerIndex) => {
         if (parsed.status !== "parsed") return;
@@ -521,28 +581,43 @@ function renderLiveStream() {
 
     const currentHtml = msgNode.innerHTML;
 
-    const totalMarkers = (currentHtml.match(/\[\[IMG:\s*.+?\s*\]\]/gs) || []).length;
+    // Only markers the parser accepted may become placeholders.  Ignored
+    // reasoning blocks can still render their marker text here; replacing
+    // those would shift every later marker index away from its ComfyUI job.
+    const acceptedMarkerTexts = activeStream.acceptedMarkerTexts ?? null;
+    const multiset = acceptedMarkerTexts ? buildRawMarkerMultiset(acceptedMarkerTexts) : null;
+
+    const acceptedMatches = findImageMarkers(currentHtml)
+        .filter((match) => !multiset || consumeRawMarker(multiset, decodeHtmlEntities(match.raw)));
+
+    const totalMarkers = acceptedMatches.length;
     if (totalMarkers === 0) return;
 
-    let markerIdx = 0;
-    const displayHtml = currentHtml.replace(/\[\[IMG:\s*.+?\s*\]\]/gs, () => {
-        const i = markerIdx++;
+    let displayHtml = "";
+    let lastIndex = 0;
+
+    acceptedMatches.forEach((match, i) => {
         const key = getMarkerJobKey(i);
         const job = activeStream?.jobs.get(key);
         const markerPosition = formatMarkerPosition(i + 1, totalMarkers);
 
+        let replacement;
+
         if (!job || job.result === null) {
             // The index lets processMessage() pick this placeholder back up
             // after the stream ends instead of re-rendering the message.
-            return `<span class="comfyinject-pending comfyinject-idx-${i}">[Generating image${markerPosition}...]</span>`;
+            replacement = `<span class="comfyinject-pending comfyinject-idx-${i}">[Generating image${markerPosition}...]</span>`;
+        } else if (job.result?.status === "ok") {
+            replacement = buildImgTag(job.result.imageUrl, job.result.prompt, job.result.seed);
+        } else {
+            replacement = `<span class="comfyinject-error">[Image generation failed${markerPosition ? `: marker${markerPosition}` : ""}]</span>`;
         }
 
-        const result = job.result;
-        if (result?.status === "ok") {
-            return buildImgTag(result.imageUrl, result.prompt, result.seed);
-        }
-        return `<span class="comfyinject-error">[Image generation failed${markerPosition ? `: marker${markerPosition}` : ""}]</span>`;
+        displayHtml += currentHtml.slice(lastIndex, match.index) + replacement;
+        lastIndex = match.index + match.raw.length;
     });
+
+    displayHtml += currentHtml.slice(lastIndex);
 
     if (displayHtml !== currentHtml) msgNode.innerHTML = displayHtml;
 }
@@ -677,8 +752,14 @@ async function processMessage(index, options = {}) {
     // Only process bot messages
     if (message.is_user) return { repairedCount: 0, totalCount: 0 };
 
-    // Skip if no marker present
-    if (!hasImageMarker(message.mes)) return { repairedCount: 0, totalCount: 0 };
+    // The model sometimes writes an <img> tag of its own instead of a marker.
+    // Turn those back into markers so the normal pipeline generates them
+    // instead of leaving a broken picture in the message.
+    message.mes = repairForgedImageTags(message.mes);
+
+    // Skip if no marker present outside ignored reasoning blocks
+    const ignoredRanges = getIgnoredMarkerRanges(message.mes);
+    if (!hasImageMarker(message.mes, ignoredRanges)) return { repairedCount: 0, totalCount: 0 };
 
     // Prevent concurrent processing of the same message index.
     // A second call for the same index (e.g. duplicate CHARACTER_MESSAGE_RENDERED)
@@ -697,25 +778,41 @@ async function processMessage(index, options = {}) {
         console.log(`[ComfyInject] Processing message ${index}`);
 
         const originalSendDate = message.send_date;
-        const parsedMarkers = parseImageMarkers(message.mes, index);
+        const parsedMarkers = parseImageMarkers(message.mes, index, { ignoredRanges });
         const markerCount = parsedMarkers.length;
 
         if (markerCount === 0) return { repairedCount: 0, totalCount: 0 };
 
-        // Replace each [[IMG:...]] marker with an indexed placeholder.
+        // Replace each accepted [[IMG:...]] marker with an indexed placeholder.
         // Jobs can complete out of order, so each needs a unique handle to target.
         // The closing `"` in the class name bounds the index so idx-1 won't match idx-10.
+        // Markers inside ignored reasoning blocks keep their text: they are plans,
+        // not generation requests, and are not part of the parsed marker list.
         let pidx = 0;
-        message.mes = message.mes.replace(/\[\[IMG:\s*.+?\s*\]\]/gs, () => {
-            const i = pidx++;
-            return `<span class="comfyinject-pending comfyinject-idx-${i}">[Generating image ${i + 1}/${markerCount}...]</span>`;
-        });
+        let updatedMes = "";
+        let lastOffset = 0;
+
+        for (const match of findImageMarkers(message.mes)) {
+            updatedMes += message.mes.slice(lastOffset, match.index);
+
+            if (isOffsetIgnored(ignoredRanges, match.index)) {
+                updatedMes += match.raw;
+            } else {
+                const i = pidx++;
+                updatedMes += `<span class="comfyinject-pending comfyinject-idx-${i}">[Generating image ${i + 1}/${markerCount}...]</span>`;
+            }
+
+            lastOffset = match.index + match.raw.length;
+        }
+
+        updatedMes += message.mes.slice(lastOffset);
+        message.mes = updatedMes;
 
         // Mirror that in the rendered message by swapping the markers themselves
         // for placeholder elements.  updateMessageBlock() is deliberately not
         // used here: it rebuilds all of .mes_text, which takes out anything other
         // extensions have attached to the message (rendered HTML panels, etc).
-        prepareMarkerSlots(index, markerCount);
+        prepareMarkerSlots(index, markerCount, parsedMarkers.map((parsed) => parsed.rawMarker).filter(Boolean));
 
         const useLiveGenerations = activeStream && index === getLiveMessageIndex();
 
@@ -911,7 +1008,9 @@ async function scanExistingMessages() {
 
     for (let i = 0; i < context.chat.length; i++) {
         const message = context.chat[i];
-        if (!message.is_user && hasImageMarker(message.mes)) {
+        if (message.is_user) continue;
+
+        if (hasForgedImageTag(message.mes) || hasImageMarker(message.mes, getIgnoredMarkerRanges(message.mes))) {
             const summary = await processMessage(i, { suppressRepairNotifications: true });
 
             if (summary?.repairedCount > 0) {

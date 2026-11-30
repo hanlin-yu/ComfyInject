@@ -1,5 +1,6 @@
 import { generateImage } from "./comfy.js";
 import { resolveSeed, saveLastSeed } from "./state.js";
+import { isOffsetIgnored } from "./markerIgnore.js";
 
 // Valid AR control tokens.
 // These must match exactly and stay case-sensitive.
@@ -27,19 +28,71 @@ const DEFAULT_AR = "SQUARE";
 const DEFAULT_SHOT = "MEDIUM";
 const DEFAULT_SEED = "RANDOM";
 
-// Regex to match a single [[IMG: ... ]] marker.
-export const MARKER_REGEX = /\[\[IMG:\s*(.+?)\s*\]\]/s;
-
-// Global regex to find all markers in a message.
-const MARKER_REGEX_GLOBAL = /\[\[IMG:\s*(.+?)\s*\]\]/gs;
+const MARKER_OPEN = "[[IMG:";
+const MARKER_CLOSE = "]]";
 
 /**
- * Returns true if the message contains at least one image marker.
+ * Finds every complete [[IMG: ... ]] marker in a message.
+ *
+ * A marker runs from its "[[IMG:" opening to the next "]]" — unless another
+ * "[[IMG:" opens before that closing.  Reasoning blocks often quote the
+ * opening half of the syntax ("write `[[IMG:` ...") without a closing half;
+ * a non-greedy regex would swallow the next real marker together with that
+ * quote, so the quote is abandoned and scanning resumes at the next opening.
+ *
+ * `inner` is trimmed like the old regex capture; `raw` covers the exact marker
+ * text so callers can replace the message without touching the surroundings.
+ *
  * @param {string} text
+ * @returns {Array<{ index: number, raw: string, inner: string }>}
+ */
+export function findImageMarkers(text) {
+    const markers = [];
+
+    let from = 0;
+    while (from < text.length) {
+        const start = text.indexOf(MARKER_OPEN, from);
+        if (start === -1) break;
+
+        const contentStart = start + MARKER_OPEN.length;
+        const close = text.indexOf(MARKER_CLOSE, contentStart);
+        if (close === -1) break;
+
+        // "[[IMG:]]" has never counted as a marker.
+        if (close === contentStart) {
+            from = close + MARKER_CLOSE.length;
+            continue;
+        }
+
+        const nextStart = text.indexOf(MARKER_OPEN, contentStart);
+        if (nextStart !== -1 && nextStart < close) {
+            // This opening was never closed before another one started: skip it.
+            from = nextStart;
+            continue;
+        }
+
+        markers.push({
+            index: start,
+            raw: text.slice(start, close + MARKER_CLOSE.length),
+            inner: text.slice(contentStart, close).trim(),
+        });
+
+        from = close + MARKER_CLOSE.length;
+    }
+
+    return markers;
+}
+
+/**
+ * Returns true if the message contains at least one image marker outside the
+ * ignored reasoning ranges.
+ * @param {string} text
+ * @param {Array<{ start: number, end: number }>} [ignoredRanges]
  * @returns {boolean}
  */
-export function hasImageMarker(text) {
-    return MARKER_REGEX.test(text);
+export function hasImageMarker(text, ignoredRanges = []) {
+    return findImageMarkers(text)
+        .some((marker) => !isOffsetIgnored(ignoredRanges, marker.index));
 }
 
 /**
@@ -390,27 +443,35 @@ function parseMarkerContent(innerContent, messageIndex) {
 
 /**
  * Finds and parses all image markers in a message without generating images.
+ *
+ * Markers whose opening bracket falls inside an ignored reasoning range are
+ * skipped: a marker written inside a thinking block is a plan, not a request.
+ * The returned marker order is still the order used for placeholder indices.
+ *
  * @param {string} text
  * @param {number} messageIndex
+ * @param {{ ignoredRanges?: Array<{ start: number, end: number }> }} [options]
  * @returns {Array<object>}
  */
-export function parseImageMarkers(text, messageIndex) {
-    const matches = [...text.matchAll(MARKER_REGEX_GLOBAL)];
+export function parseImageMarkers(text, messageIndex, options = {}) {
+    const ignoredRanges = options.ignoredRanges ?? [];
+    const matches = findImageMarkers(text)
+        .filter((marker) => !isOffsetIgnored(ignoredRanges, marker.index));
     if (matches.length === 0) return [];
 
-    return matches.map((match) => {
-        const parsed = parseMarkerContent(match[1], messageIndex);
+    return matches.map((marker) => {
+        const parsed = parseMarkerContent(marker.inner, messageIndex);
 
         if (parsed.status === "parse_error") {
             return {
                 ...parsed,
-                rawMarker: match[0],
+                rawMarker: marker.raw,
             };
         }
 
         return {
             status: "parsed",
-            rawMarker: match[0],
+            rawMarker: marker.raw,
             prompt: parsed.prompt,
             ar: parsed.ar,
             shot: parsed.shot,
@@ -526,7 +587,7 @@ export async function generateParsedMarker(parsed, messageIndex) {
  * >>}
  */
 export async function processAllImageMarkers(text, messageIndex, options = {}) {
-    const parsedMarkers = parseImageMarkers(text, messageIndex);
+    const parsedMarkers = parseImageMarkers(text, messageIndex, options);
     if (parsedMarkers.length === 0) return [];
 
     const results = [];
